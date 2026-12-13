@@ -21,7 +21,9 @@ Ask only about what the user alone knows: what they want, for whom, and where it
 
 ## 2. Trace what the change touches
 
-In existing code, before editing, search for every caller, reader and writer of what is about to change: hardcoded copies of a key or status, client-side mirrors of server rules, and second paths that do the same job (the PDF as well as the e-mail, the agent tool as well as the page). Decide for each hit whether it changes or stays, and why.
+In existing code, before editing, search for every caller, reader and writer of what is about to change: hardcoded copies of a key or status, client-side mirrors of server rules, and second paths that do the same job (the PDF as well as the e-mail, the agent tool as well as the page). Decide for each hit whether it changes or stays, and why. Include the comments, docs and tests that state the fact being changed, such as a count or a list of callers; they go stale silently.
+
+Read the acceptance criteria against the item's outcome before starting. A criterion worded more broadly than the outcome it serves is either more work than was meant or a criterion to narrow; settle which, and say so in the Record, instead of ticking it on a narrow reading.
 
 This step earns its place: the defects that reached production in AppMaker projects mostly sat in the path nobody opened, not in the code that was edited.
 
