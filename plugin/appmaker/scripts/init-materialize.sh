@@ -36,7 +36,8 @@ patch_cmd() {
 if [ -f package.json ]; then
   patch_cmd test_command "npm test"
   grep -q '"lint"' package.json && patch_cmd lint_command "npm run lint"
-  [ -f tsconfig.json ] && patch_cmd typecheck_command "npx tsc --noEmit"
+  # --no-install: never fetch a package from the registry; only when the project declares TypeScript.
+  [ -f tsconfig.json ] && grep -q '"typescript"' package.json && patch_cmd typecheck_command "npx --no-install tsc --noEmit"
   grep -q '"build"' package.json && patch_cmd build_command "npm run build"
 elif [ -f pyproject.toml ]; then
   patch_cmd test_command "pytest"

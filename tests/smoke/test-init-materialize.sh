@@ -42,6 +42,18 @@ assert_eq "rerun: one CLAUDE.md pointer" "1" "$(grep -c '^## AppMaker' "$T/CLAUD
 assert_eq "rerun: hook wired once" "1" "$(grep -o 'session-start.sh' "$T/.claude/settings.json" | wc -l | tr -d ' ')"
 rm -rf "$T"
 
+# TypeScript project: typecheck only from the local install, never fetched
+T=$(setup_temp_dir)
+echo '{"devDependencies":{"typescript":"^5"}}' > "$T/package.json"; echo '{}' > "$T/tsconfig.json"
+(cd "$T" && bash "$INIT" >/dev/null 2>&1)
+assert_eq "ts: typecheck uses the local install only" 'typecheck_command: "npx --no-install tsc --noEmit"' "$(grep '^typecheck_command' "$T/appmaker/config.yaml")"
+rm -rf "$T"
+T=$(setup_temp_dir)
+echo '{}' > "$T/package.json"; echo '{}' > "$T/tsconfig.json"
+(cd "$T" && bash "$INIT" >/dev/null 2>&1)
+assert_eq "ts: no typecheck when typescript is not declared" "typecheck_command:" "$(grep '^typecheck_command' "$T/appmaker/config.yaml")"
+rm -rf "$T"
+
 # Upgrade of a 0.2.x project
 T=$(setup_temp_dir)
 mkdir -p "$T/appmaker/backlog/done" "$T/appmaker/features/057-intake" "$T/appmaker/skills/tdd" "$T/appmaker/memory" "$T/.claude"
