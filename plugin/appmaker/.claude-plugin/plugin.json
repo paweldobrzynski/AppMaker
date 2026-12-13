@@ -1,7 +1,7 @@
 {
   "name": "appmaker",
-  "description": "Single-purpose Claude Code skills orchestrating full dev lifecycle: Interview → PRD → Decomposition → TDD → Review → QA → Archive, with phase orchestration and a local Studio UI for project status and phase planning. Inspired by Matt Pocock skills, GSD, gstack, OpenSpec, Spec Kit. Pairs with Graphify and Forest's CLAUDE.md.",
-  "version": "0.2.30",
+  "description": "A project notebook and short working agreement for building software with Claude Code: backlog items with observable criteria, recorded lessons, independent review where risk earns it.",
+  "version": "0.3.0",
   "author": {
     "name": "Paweł Dobrzyński",
     "email": "pawedo@gmail.com"

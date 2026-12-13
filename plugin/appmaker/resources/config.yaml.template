@@ -1,0 +1,16 @@
+# AppMaker project configuration. Created by the init skill; edit freely.
+
+# Plugin version at the last init or upgrade.
+resource_version: "${VERSION}"
+
+# Project checks, run by build and review. Detected at init where possible.
+test_command:
+lint_command:
+typecheck_command:
+build_command:
+
+# Subagent type used by review for the independent reviewer (empty = general-purpose).
+review_subagent:
+
+# Print a one-line status when a session starts in this project.
+session_hook_enabled: true

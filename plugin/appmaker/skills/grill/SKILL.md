@@ -1,121 +1,41 @@
 ---
-description: General-purpose relentless interview tool. Sharpen any idea (feature, blog post, technical decision, business question) by walking decision tree one question at a time. For each question, provide recommended answer. Output enriches conversation context, NO specific artifact written. Use when user wants to stress-test plan, clarify thinking, or mentions "grill me".
-disable-model-invocation: false
+name: grill
+description: Interview the user until the outcome is unambiguous — one question at a time, each with a recommended answer — before anything is specified or built. Use when a request leaves open what should exist, for whom, or where it lives; when starting a new project or feature; or when the user says "grill me". In an existing project it reads the code and the project's memory first.
 ---
 
-Adopted from Matt Pocock `productivity/grill-me` skill (MIT). Fundamental thinking aid — works on anything user wants to sharpen.
+# Grill
 
-## When to invoke
+The one thing no amount of reading can tell you is what the user actually wants. Grill exists to find that out before work starts, because a feature built on a wrong assumption gets rebuilt.
 
-- Manual: user types `/appmaker:grill "<topic>"` or `/appmaker:grill` then describes
-- Auto: invoked by `interview` skill (greenfield) and `grill-brownfield` (brownfield variant)
-- AFK-safe: NO — interactive interview requires human responses
-- Required state: any (works without `appmaker/` setup; richer with glossary/constitution present)
-- Required input: topic (verbal or written)
+Ask only what the user alone can answer: intent, audience, taste, constraints from their world. Technical and design choices you can make well yourself are not questions; make them, say what you chose, and move on. A short grill that settles three real unknowns beats a long one that makes the user decide things they hired you to decide.
 
-## Core instructions
+## Read before asking
 
-Interview user relentlessly about every aspect of the plan/idea until shared understanding reached. Walk down each branch of the decision tree, resolving dependencies between decisions one-by-one.
+Never ask for a fact you can look up. When `appmaker/` exists, read `glossary.md`, `constitution.md`, `memory/lessons.md` and `memory/decisions.md`, then the code around the topic. Use the glossary's terms; if what you read contradicts how the user frames the request, say so instead of quietly agreeing.
 
-**For each question, provide your recommended answer.** Don't just ask — propose. User confirms, rejects, or refines.
+## Product-shape questions come first
 
-**Ask questions one at a time.** No batched lists. Wait for answer before next question.
+For anything a person will use, settle these before data models or edge cases. They are the questions whose absence has caused finished, passing work to be redirected:
 
-**If question can be answered by exploring codebase, explore first.** Don't ask user for facts agent can read directly.
+1. **Which surface** the person uses for this — even when a page for it already exists. Do not anchor on the existing screen.
+2. **What they type or click**, and what travels together in one action.
+3. **What happens when they give no instruction** — bare input, empty field, nothing selected.
+4. **Every kind of input** they will really hand over (photos, scans, DOCX, forwarded e-mails), not only the tidy one.
+5. **Which model, provider or service** does the work, and which key or account the environment actually has.
 
-## Process
+Before proposing a flow or integration, check how the leading products solve the same problem and whether the vendor already ships a component for it. Recommend the common pattern and name the reference; propose something bespoke only when you can say why the standard does not fit.
 
-### 0. Pre-flight: read memory wiki (MANDATORY)
+## How to ask
 
-Before grilling, surface durable project knowledge so questions don't re-litigate settled context. Cite as `per wiki/<page>.md: ...` when content drives a question. If wiki contradicts user's framing, raise the conflict — don't silently agree.
+- One question per turn. Later questions depend on earlier answers.
+- Plain language, context first: say what the question is about and why it matters before asking it.
+- Always give your recommended answer and one line of why. The user confirms, rejects or refines.
+- Resolve the decisions other decisions depend on first.
 
-```bash
-# Pre-flight wiki cat — respects wiki_preflight_mode config flag (v0.2.12)
-WIKI_MODE=$(grep '^wiki_preflight_mode:' appmaker/config.yaml 2>/dev/null | awk '{print $2}')
-WIKI_MODE="${WIKI_MODE:-auto}"  # auto|always|never; auto currently behaves like always until context-aware signal exists
-if [ "$WIKI_MODE" != "never" ]; then
-  for page in architecture domain-model; do
-    f="appmaker/memory/wiki/${page}.md"
-    # Skip missing or header-only files (≤5 lines = seed stub, not real content yet) — saves tokens on fresh projects
-    if [ -f "$f" ] && [ "$(wc -l < "$f")" -gt 5 ]; then
-      echo "─── $f ───" && cat "$f"
-    fi
-  done
-fi
-```
+Stop when every branch is resolved, when the user says enough, or when further answers would no longer change what gets built.
 
-Greenfield projects often have empty wiki — that's OK, proceed with defaults. Brownfield with empty wiki = soft signal to suggest `/appmaker:grill-brownfield` instead.
+## Write the decisions down
 
-### 1. Receive topic
+If `appmaker/` exists, save the outcome to `appmaker/context/<YYYY-MM-DD>-<topic>-grill.md`: the decisions and their reasons as short bullets, plus anything explicitly left open. Decisions, not a transcript. Add new domain terms to `appmaker/glossary.md`.
 
-If user invoked without arg, ask via AskUserQuestion: "What topic do you want to grill?"
-
-### 2. Read context (parallel)
-
-- `appmaker/glossary.md` if exists → use canonical terms, don't invent synonyms.
-- `appmaker/constitution.md` if exists → respect project rules in recommendations.
-- If Graphify available, query relevant neighborhood for the topic — saves tokens vs grep/glob.
-
-### 3. Map decision tree
-
-Identify branches: what decisions are independent vs dependent? Order by dependency (resolve roots first, leaves last). Don't tell user the tree — just navigate it.
-
-### 4. Walk tree, one question at a time
-
-Pattern per question:
-```
-Q: [specific decision point]
-Recommendation: [proposed answer + 1-line why]
-```
-
-Use AskUserQuestion tool per question. Update mental model. Move to next question.
-
-### 5. Detect closure
-
-Stop when:
-- All branches resolved.
-- User explicit "satisfied" / "done grilling" / "enough".
-- Diminishing returns (last 2 questions had user say "doesn't matter").
-
-### 6. Glossary update (two-tier, v0.2.11)
-
-After grilling closes:
-
-**Tier 1 — Deterministic** (if grilling produced a written artifact, e.g. session notes):
-```bash
-# When grill produces no artifact (pure conversation), skip Tier 1 — go directly to Tier 2.
-bash appmaker/hooks/glossary-extract.sh "<artifact-path-if-any>"
-```
-
-**Tier 2 — Semantic review** (primary path for `grill` since conversations rarely write artifacts):
-Suggest `/appmaker:glossary` with conversation context. New domain terms surface as resolved entries only when the user invokes it (best-effort, depends on conversation richness). NOT deterministic — user confirms ambiguous cases.
-
-```
-Glossary: +N terms (X, Y, Z), M ambiguities flagged.
-```
-
-## Output
-
-NO specific artifact written. Output = enriched conversation context (questions + answers collocated). Other commands (`interview`, `prd`, `decompose`) consume this when invoked next.
-
-If user wants persistent capture: suggest `/appmaker:interview` (structured feature output) or save manually.
-
-## Difference from `/appmaker:interview`
-
-| | grill | interview |
-|---|---|---|
-| Purpose | Sharpen any idea | Define feature |
-| Output | Conversation only | `interview-result.md` artifact |
-| Folder allocation | No | Yes (`features/<NNN-slug>/`) |
-| Greenfield/brownfield branch | No | Yes (calls grill or grill-brownfield) |
-| Readiness gate | No | Yes (4-state enum) |
-
-## Guardrails
-
-- **Recommendations mandatory.** Every question paired with proposed answer + 1-line why.
-- **One question per turn.** Batched questions reduce response quality + lose dependency ordering.
-- **Explore over ask.** Read code, glossary, constitution before asking facts agent can verify.
-- **Reference glossary terms.** If glossary has "materialize", don't invent synonyms.
-- **Stop when done.** Don't pad with low-value questions.
-- **Don't write artifacts here.** Grill is conversation enrichment.
-- **Don't classify topic.** Grill works on anything. Classification is `start` skill's job.
+Then offer the next step: the `task` skill turns these decisions into backlog items.
