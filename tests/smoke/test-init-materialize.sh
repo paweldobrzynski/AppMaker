@@ -1,63 +1,96 @@
 #!/usr/bin/env bash
-# Smoke test for init-materialize.sh runtime behavior on a fresh project.
+# init-materialize.sh: fresh setup, re-run, and upgrade of a 0.2.x project.
 
 set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib.sh"
 
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-SCRIPT="$REPO_ROOT/plugin/appmaker/scripts/init-materialize.sh"
-PLUGIN_MANIFEST="$REPO_ROOT/plugin/appmaker/.claude-plugin/plugin.json"
+PLUGIN_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)/plugin/appmaker"
+INIT="$PLUGIN_DIR/scripts/init-materialize.sh"
+VERSION=$(jq -r '.version' "$PLUGIN_DIR/.claude-plugin/plugin.json")
 
-echo "=== init-materialize.sh fresh project smoke tests ==="
+echo "=== init-materialize smoke tests ==="
 
-assert_file_exists "init-materialize.sh present" "$SCRIPT"
+# Fresh project
+T=$(setup_temp_dir)
+echo '{"scripts":{"test":"x","lint":"y"}}' > "$T/package.json"
+OUT=$(cd "$T" && bash "$INIT" 2>&1); RC=$?
+assert_eq "fresh: exit 0" "0" "$RC"
+assert_contains "fresh: reports setup" "$OUT" "set up"
+for f in config.yaml constitution.md glossary.md memory/lessons.md memory/decisions.md hooks/session-start.sh .appmaker-version; do
+  assert_file_exists "fresh: appmaker/$f" "$T/appmaker/$f"
+done
+assert_eq "fresh: version marker" "$VERSION" "$(cat "$T/appmaker/.appmaker-version")"
+assert_contains "fresh: test command detected" "$(cat "$T/appmaker/config.yaml")" 'test_command: "npm test"'
+assert_contains "fresh: lint command detected" "$(cat "$T/appmaker/config.yaml")" 'lint_command: "npm run lint"'
+assert_eq "fresh: no typecheck without tsconfig" "typecheck_command:" "$(grep "^typecheck_command" "$T/appmaker/config.yaml")"
+assert_contains "fresh: CLAUDE.md pointer" "$(cat "$T/CLAUDE.md")" "## AppMaker"
+assert_contains "fresh: hook wired" "$(cat "$T/.claude/settings.json")" "appmaker/hooks/session-start.sh"
+[ -d "$T/appmaker/backlog/done" ] && [ -d "$T/appmaker/features/archive" ] && DIRS=yes || DIRS=no
+assert_eq "fresh: backlog and feature dirs" "yes" "$DIRS"
 
-TMP_PROJECT=$(setup_temp_dir)
-(
-  cd "$TMP_PROJECT" || exit 1
-  bash "$SCRIPT" >/tmp/appmaker-init-materialize.out 2>/tmp/appmaker-init-materialize.err
-)
-RC=$?
-assert_exit_zero "init-materialize.sh exits 0 in empty project" "$RC"
+# Re-run keeps project-owned edits
+echo "MY RULE" >> "$T/appmaker/constitution.md"
+echo "- [001] my lesson" >> "$T/appmaker/memory/lessons.md"
+echo "custom_key: 1" >> "$T/appmaker/config.yaml"
+OUT=$(cd "$T" && bash "$INIT" 2>&1)
+assert_contains "rerun: reports current" "$OUT" "already current"
+assert_contains "rerun: constitution kept" "$(cat "$T/appmaker/constitution.md")" "MY RULE"
+assert_contains "rerun: lessons kept" "$(cat "$T/appmaker/memory/lessons.md")" "my lesson"
+assert_contains "rerun: config kept" "$(cat "$T/appmaker/config.yaml")" "custom_key: 1"
+assert_eq "rerun: one CLAUDE.md pointer" "1" "$(grep -c '^## AppMaker' "$T/CLAUDE.md")"
+assert_eq "rerun: hook wired once" "1" "$(grep -o 'session-start.sh' "$T/.claude/settings.json" | wc -l | tr -d ' ')"
+rm -rf "$T"
 
-PROJECT_VERSION=$(cat "$TMP_PROJECT/appmaker/.appmaker-version" 2>/dev/null || true)
-if command -v jq >/dev/null 2>&1; then
-  PLUGIN_VERSION=$(jq -r '.version' "$PLUGIN_MANIFEST")
-else
-  PLUGIN_VERSION=$(grep -m1 '"version"' "$PLUGIN_MANIFEST" | sed -E 's/.*"version"[^"]*"([^"]+)".*/\1/')
-fi
+# TypeScript project: typecheck only from the local install, never fetched
+T=$(setup_temp_dir)
+echo '{"devDependencies":{"typescript":"^5"}}' > "$T/package.json"; echo '{}' > "$T/tsconfig.json"
+(cd "$T" && bash "$INIT" >/dev/null 2>&1)
+assert_eq "ts: typecheck uses the local install only" 'typecheck_command: "npx --no-install tsc --noEmit"' "$(grep '^typecheck_command' "$T/appmaker/config.yaml")"
+rm -rf "$T"
+T=$(setup_temp_dir)
+echo '{}' > "$T/package.json"; echo '{}' > "$T/tsconfig.json"
+(cd "$T" && bash "$INIT" >/dev/null 2>&1)
+assert_eq "ts: no typecheck when typescript is not declared" "typecheck_command:" "$(grep '^typecheck_command' "$T/appmaker/config.yaml")"
+rm -rf "$T"
 
-assert_file_exists "config.yaml materialized" "$TMP_PROJECT/appmaker/config.yaml"
-assert_file_exists "constitution.md materialized" "$TMP_PROJECT/appmaker/constitution.md"
-assert_file_exists ".appmaker-version materialized" "$TMP_PROJECT/appmaker/.appmaker-version"
-assert_file_exists "session-start hook materialized" "$TMP_PROJECT/appmaker/hooks/session-start.sh"
-assert_file_exists "glossary-extract hook materialized" "$TMP_PROJECT/appmaker/hooks/glossary-extract.sh"
-assert_file_exists "CLAUDE.md materialized" "$TMP_PROJECT/CLAUDE.md"
-assert_file_exists ".claude/settings.json materialized" "$TMP_PROJECT/.claude/settings.json"
-assert_file_exists "review contract materialized" "$TMP_PROJECT/appmaker/skills/review/review-contract.md"
-assert_file_exists "status telemetry guide materialized" "$TMP_PROJECT/appmaker/skills/status/telemetry-refinement.md"
-assert_file_exists "init tooling integrations guide materialized" "$TMP_PROJECT/appmaker/skills/init/tooling-integrations.md"
-assert_file_exists "TDD plan check materialized" "$TMP_PROJECT/appmaker/skills/tdd/plan-check.md"
-assert_file_exists "context budget guide materialized" "$TMP_PROJECT/appmaker/skills/context-budget.md"
+# Upgrade of a 0.2.x project
+T=$(setup_temp_dir)
+mkdir -p "$T/appmaker/backlog/done" "$T/appmaker/features/057-intake" "$T/appmaker/skills/tdd" "$T/appmaker/memory" "$T/.claude"
+echo "0.2.30" > "$T/appmaker/.appmaker-version"
+printf 'rigor_level: standard\ntest_command: "npm run t"\n' > "$T/appmaker/config.yaml"
+echo "old item" > "$T/appmaker/backlog/394-thing.md"
+echo "old done" > "$T/appmaker/backlog/done/2026-10-23-391-thing.md"
+echo "old prd" > "$T/appmaker/features/057-intake/prd.md"
+echo "old lessons" > "$T/appmaker/memory/lessons.md"
+echo "old ref" > "$T/appmaker/skills/tdd/tests.md"
+echo "# Mine" > "$T/CLAUDE.md"
+echo '{"permissions":{"allow":["Bash(ls)"]}}' > "$T/.claude/settings.json"
+OUT=$(cd "$T" && bash "$INIT" 2>&1)
+assert_contains "upgrade: reports versions" "$OUT" "0.2.30 → $VERSION"
+assert_eq "upgrade: version marker bumped" "$VERSION" "$(cat "$T/appmaker/.appmaker-version")"
+assert_eq "upgrade: open item kept" "old item" "$(cat "$T/appmaker/backlog/394-thing.md")"
+assert_eq "upgrade: done item kept" "old done" "$(cat "$T/appmaker/backlog/done/2026-10-23-391-thing.md")"
+assert_eq "upgrade: feature kept" "old prd" "$(cat "$T/appmaker/features/057-intake/prd.md")"
+assert_eq "upgrade: lessons kept" "old lessons" "$(cat "$T/appmaker/memory/lessons.md")"
+assert_eq "upgrade: old config kept" 'test_command: "npm run t"' "$(grep '^test_command' "$T/appmaker/config.yaml")"
+assert_file_exists "upgrade: leftovers not deleted" "$T/appmaker/skills/tdd/tests.md"
+assert_contains "upgrade: CLAUDE.md keeps content" "$(cat "$T/CLAUDE.md")" "# Mine"
+assert_contains "upgrade: CLAUDE.md gains pointer" "$(cat "$T/CLAUDE.md")" "## AppMaker"
+SETTINGS=$(cat "$T/.claude/settings.json")
+assert_contains "upgrade: settings keep permissions" "$SETTINGS" "Bash(ls)"
+assert_contains "upgrade: settings gain hook" "$SETTINGS" "session-start.sh"
+rm -rf "$T"
 
-assert_eq "version marker matches plugin.json" "$PLUGIN_VERSION" "$PROJECT_VERSION"
-
-RULE_COUNT=$(grep -cE '^[0-9]+\. \*\*' "$TMP_PROJECT/appmaker/constitution.md" || true)
-assert_eq "constitution seed has exactly 10 rules" "10" "$RULE_COUNT"
-
-POINTER=$(cat "$TMP_PROJECT/CLAUDE.md")
-assert_contains "CLAUDE.md pointer includes AppMaker header" "$POINTER" "## AppMaker"
-assert_contains "CLAUDE.md pointer includes constitution" "$POINTER" "appmaker/constitution.md"
-
-SETTINGS=$(cat "$TMP_PROJECT/.claude/settings.json")
-assert_contains "settings wires session-start hook" "$SETTINGS" "bash appmaker/hooks/session-start.sh"
-
-CONFIG=$(cat "$TMP_PROJECT/appmaker/config.yaml")
-assert_contains "config includes github_cli_enabled flag" "$CONFIG" "github_cli_enabled: false"
-assert_contains "config includes ref_tools_enabled flag" "$CONFIG" "ref_tools_enabled: false"
-assert_contains "config includes ref MCP server name" "$CONFIG" "ref_tools_mcp_server: ref"
-assert_contains "config includes gstack_enabled flag" "$CONFIG" "gstack_enabled: false"
-assert_contains "config includes gstack browse path" "$CONFIG" "gstack_browse_bin:"
+# Hook switched off
+T=$(setup_temp_dir)
+mkdir -p "$T/appmaker"
+echo "session_hook_enabled: false" > "$T/appmaker/config.yaml"
+(cd "$T" && bash "$INIT" >/dev/null 2>&1)
+[ -f "$T/appmaker/hooks/session-start.sh" ] && HOOK=present || HOOK=absent
+assert_eq "hook off: not installed" "absent" "$HOOK"
+[ -f "$T/.claude/settings.json" ] && SET=present || SET=absent
+assert_eq "hook off: settings untouched" "absent" "$SET"
+rm -rf "$T"
 
 print_summary

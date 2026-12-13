@@ -5,13 +5,13 @@
     "email": "pawedo@gmail.com"
   },
   "metadata": {
-    "description": "AppMaker plugin — single-purpose Claude Code skills orchestrating full dev lifecycle",
-    "version": "0.2.30"
+    "description": "AppMaker plugin — project notebook and working agreement for Claude Code",
+    "version": "0.3.0"
   },
   "plugins": [
     {
       "name": "appmaker",
-      "description": "Single-purpose Claude Code skills orchestrating full dev lifecycle: Interview → PRD → Decomposition → TDD → Review → QA → Archive, with phase orchestration and a local Studio UI. Inspired by Matt Pocock, GSD, gstack, OpenSpec, Spec Kit. Pairs with Graphify + Forest's CLAUDE.md.",
+      "description": "A project notebook and short working agreement for building software with Claude Code: backlog items with observable criteria, recorded lessons, independent review where risk earns it.",
       "source": "./plugin/appmaker",
       "strict": false
     }

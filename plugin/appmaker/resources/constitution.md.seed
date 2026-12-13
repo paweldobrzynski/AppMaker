@@ -1,0 +1,14 @@
+# Project Constitution
+
+The few rules this project holds itself to. Yours to edit; keep it short enough to be read every time.
+
+1. **No silent fallbacks.** Errors surface to the caller.
+2. **Observable criteria.** Every acceptance criterion says how it will be seen to hold: a test, or a named human check.
+3. **Real boundaries.** Tests that claim something about a database, file or API run against the real thing or a faithful stand-in, never a fake more permissive than reality.
+4. **One usable thing per item.** Each backlog item leaves something a person can use or see.
+5. **One vocabulary.** Use the terms in `appmaker/glossary.md`.
+6. **The owner's word for the irreversible.** Deploying to production, sending to real people, moving money and deleting data are `risk: high` and are never run without an explicit go-ahead.
+7. **Red before green.** For behaviour and bug fixes, the failing test comes first. Nothing is called done with failing checks or an unrecorded gap.
+8. **No broken windows.** Something found broken is fixed or written into the backlog in the same turn.
+9. **Simplest thing that works.** No abstraction or dependency without a present need.
+10. **Understand before changing.** Read the code path and its callers first; when a contract changes, everything that depends on it changes in the same item.
